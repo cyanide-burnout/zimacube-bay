@@ -102,13 +102,15 @@ not a measured fan stall threshold. Python should write the hwmon attribute;
 it must not access the same controller directly while this driver owns it.
 
 `pwm1_enable=0` immediately reapplies the fallback duty. Writing
-`pwm1_enable=1` refreshes the watchdog only after a manual `pwm1` write. The
-driver does not expose an automatic curve mode.
+`pwm1_enable=1` refreshes the watchdog only after a manual `pwm1` write; before
+one it is accepted and does nothing, so tools such as `fancontrol` that enable
+the channel first can start. The driver does not expose an automatic curve mode.
 
 ## Watchdog and parameters
 
 The driver applies `safe_percent` (default 80%) during startup, when the
-watchdog expires, on resume and on removal. The watchdog starts tracking a
+watchdog expires, on resume, on removal and on reboot, poweroff or kexec, so a
+low manual duty does not stay in the controller through the BIOS. The watchdog starts tracking a
 manual duty when userspace first writes `pwm1`; subsequent writes or
 `pwm1_enable=1` keepalives refresh its deadline. After a fallback, userspace
 must write `pwm1` again to resume manual control.

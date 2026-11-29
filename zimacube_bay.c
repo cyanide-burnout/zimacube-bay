@@ -98,7 +98,8 @@ MODULE_PARM_DESC(enable_disk_power,
 /*
  * When fan control is enabled, probe first applies safe_percent. The watchdog
  * returns to that duty if userspace stops writing after a manual pwm1 command.
- * A pwm1_enable=1 keepalive counts only after an actual pwm1 command.
+ * A pwm1_enable=1 keepalive counts only after an actual pwm1 command; before
+ * one it is accepted and does nothing. On shutdown the safe duty is applied.
  *
  * Zero disables the watchdog entirely, which is the right setting only if the
  * controller has a fail-safe of its own and you have confirmed it.
@@ -606,15 +607,14 @@ static int bay_write(struct device *dev, enum hwmon_sensor_types type, u32 attr,
       }
       else if (val == 1)
       {
-        if ((!state->commanded_valid) || (state->failsafe_active))
-        {
-          result = -EINVAL;
-        }
-        else
-        {
+        /*
+         * Without a pwm1 command since the last fallback there is nothing to
+         * keep alive: accepted, but the watchdog is not re-armed. Refusing it
+         * stopped fancontrol, which enables the channel before its first write.
+         */
+        if ((state->commanded_valid) && (!state->failsafe_active))
           state->last_command = jiffies;
-          result = 0;
-        }
+        result = 0;
       }
       else
       {
@@ -969,6 +969,20 @@ static void bay_remove(struct i2c_client *client)
   /* The devres action runs after hwmon's sysfs nodes have been removed. */
 }
 
+/* Reboot, poweroff and kexec call neither remove() nor devres: without this
+ * the last manual duty, as low as minimum_percent, stays in the controller
+ * through the BIOS and into a system that does not load this driver. */
+static void bay_shutdown(struct i2c_client *client)
+{
+  struct bay_data *state = i2c_get_clientdata(client);
+
+  if ((!enable_fan_control) || (state == NULL))
+    return;
+
+  cancel_delayed_work_sync(&state->watchdog_work);
+  bay_safe_on_release(state);
+}
+
 static const struct i2c_device_id bay_id[] = {
   { DRVNAME, 0 },
   { }
@@ -987,6 +1001,7 @@ static struct i2c_driver bay_driver = {
   },
   .probe = bay_probe,
   .remove = bay_remove,
+  .shutdown = bay_shutdown,
   .id_table = bay_id,
 };
 
