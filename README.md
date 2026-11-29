@@ -146,12 +146,12 @@ For a read-only inspection, load with
 `sudo modprobe zimacube_bay enable_fan_control=0 enable_disk_power=0`.
 This leaves fan duty untouched and exposes no slot power command.
 
-`make dkms` installs or updates version `0.6` from `dkms.conf`. `make install`
+`make dkms` installs or updates version `0.7` from `dkms.conf`. `make install`
 performs a plain module install without DKMS. `make dkms-purge` removes all
 versions of the current `zimacube-bay` package.
 
 When upgrading from an earlier `zimacube-bay` version, DKMS can build and
-install `0.6` while the old build stays loaded. Stop the Python service and
+install `0.7` while the old build stays loaded. Stop the Python service and
 reload `zimacube_bay` to activate it, then restart the service. Remove the old
 DKMS registration with `sudo dkms remove -m zimacube-bay -v VERSION --all`
 before rebooting.
@@ -216,6 +216,11 @@ labels, and the Python service kept manual control.
 Version `0.6` drops the `CAP_SYS_ADMIN` check on `slot_power`; access is the
 root-only file mode, as for comparable kernel attributes. Nothing else
 changes. It has not been loaded on the Cube yet.
+
+Version `0.7` applies `safe_percent` on reboot, poweroff and kexec, so a low
+manual duty does not stay in the controller through the BIOS, and accepts
+`pwm1_enable=1` before the first `pwm1` write, which tools such as `fancontrol`
+do first. It has not been loaded on the Cube yet.
 
 ## License
 
