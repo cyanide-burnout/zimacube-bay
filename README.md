@@ -211,6 +211,16 @@ has `0x01` as its second-to-last byte. Sixteen zeros or `Read failed` mean
 that the controller does not answer reads, and this driver cannot be used on
 that unit.
 
+A possible workaround, not yet confirmed on a ZimaCube, is to isolate the
+card's SMBus contacts. On the card's edge connector, cover only pins B5
+(SMCLK) and B6 (SMDAT) with a thin strip of Kapton tape. They are the fifth
+and sixth contacts on side B of the short segment nearest the bracket; check
+a PCIe pinout before cutting the tape. A graphics card does not need the
+optional SMBus to work, but it then disappears from the host SMBus. Power off
+and unplug the Cube first, make sure the tape covers no other contact, and
+reseat the card firmly. If the backplane controller answers the check above
+with the card installed after this, please report it in issue #1.
+
 ## Current status
 
 The module was built, installed through DKMS and loaded on a ZimaCube Pro
