@@ -176,6 +176,41 @@ with `sudo dkms status -m zimacube-bay-fan` and remove each version with
 `sudo dkms remove -m zimacube-bay-fan -v VERSION --all`. The hwmon name and
 fan policy are unchanged; this is a module and package rename.
 
+## Known issue: a GPU in the x16 slot
+
+On some ZimaCube Pro units with a GPU in the x16 slot, the Creator Pack among
+them, the bay controller does not answer reads. The module then refuses to
+bind and logs:
+
+```text
+zimacube_bay 0-0069: no backplane controller here (-74)
+```
+
+Newer kernels may report an I/O error instead, and `i2cget` prints
+`Read failed`. Writes still reach the controller in this state, so fan
+commands sent blindly change the fan speed, but nothing can be read back.
+
+The controller answers normally once the GPU is removed. One owner reproduced
+this on the same system and kernel, with and without the card; replacing the
+backplane and its cables did not help. With the card installed, `i2cdetect`
+shows extra devices at `0x4f` and `0x61` on the same bus, so the slot's SMBus
+contacts appear to share the bus with the bay controller. The cause is still
+under investigation in
+[issue #1](https://github.com/cyanide-burnout/zimacube-bay/issues/1).
+
+To check a unit, run as root with no fan script or container using the bus:
+
+```sh
+modprobe i2c-dev
+b=$(i2cdetect -l | awk '/I801/{sub("i2c-","",$1); print $1}')
+i2cget -y $b 0x69 0x00 i 16
+```
+
+A working controller replies with a line that starts with `0x86 0x80` and
+has `0x01` as its second-to-last byte. Sixteen zeros or `Read failed` mean
+that the controller does not answer reads, and this driver cannot be used on
+that unit.
+
 ## Current status
 
 The module was built, installed through DKMS and loaded on a ZimaCube Pro
