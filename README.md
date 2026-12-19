@@ -178,9 +178,9 @@ fan policy are unchanged; this is a module and package rename.
 
 ## Known issue: a GPU in the x16 slot
 
-On some ZimaCube Pro units with a GPU in the x16 slot, the Creator Pack among
-them, the bay controller does not answer reads. The module then refuses to
-bind and logs:
+On ZimaCube Pro units with an NVIDIA graphics card in the x16 slot, the
+Creator Pack among them, the bay controller does not answer reads. The module
+then refuses to bind and logs:
 
 ```text
 zimacube_bay 0-0069: no backplane controller here (-74)
@@ -190,12 +190,14 @@ Newer kernels may report an I/O error instead, and `i2cget` prints
 `Read failed`. Writes still reach the controller in this state, so fan
 commands sent blindly change the fan speed, but nothing can be read back.
 
-The controller answers normally once the GPU is removed. One owner reproduced
-this on the same system and kernel, with and without the card; replacing the
-backplane and its cables did not help. With the card installed, `i2cdetect`
-shows extra devices at `0x4f` and `0x61` on the same bus, so the slot's SMBus
-contacts appear to share the bus with the bay controller. The cause is still
-under investigation in
+The cause is an address conflict. The x16 slot carries the host SMBus, and
+the card puts an SMBus device on it with a fixed address of `0x69`, the same
+address as the bay controller. Both devices acknowledge writes, so fan
+commands still reach the controller. On a read both drive the bus at once,
+and the reply comes back as zeros. The controller answers normally once the
+card is removed, whether or not the NVIDIA driver is loaded, and replacing
+the backplane and its cables does not help. IceWhale has confirmed the defect
+to one owner. Details are in
 [issue #1](https://github.com/cyanide-burnout/zimacube-bay/issues/1).
 
 To check a unit, run as root with no fan script or container using the bus:
@@ -211,7 +213,25 @@ has `0x01` as its second-to-last byte. Sixteen zeros or `Read failed` mean
 that the controller does not answer reads, and this driver cannot be used on
 that unit.
 
-A possible workaround, not yet confirmed on a ZimaCube, is to isolate the
+To see whether the installed card is the cause, read the identity of the
+card's device at the SMBus ARP default address `0x61`, where it answers as
+well:
+
+```sh
+i2cget -y $b 0x61 0x03 s
+```
+
+On the affected card the reply has `0x10 0xde` (NVIDIA) as its third and
+fourth bytes and ends with `0xd3`, which is address `0x69` shifted left by one
+bit.
+
+Do not write to `0x69` while such a card is installed: every write also
+reaches the card's device, with unknown effect. This applies to fan scripts
+and services that send commands blindly with `i2cset`. This driver writes
+nothing in that case, because it identifies the controller by a read before
+it sends any command.
+
+The workaround that follows, not yet tried on a ZimaCube, is to isolate the
 card's SMBus contacts. On the card's edge connector, cover only pins B5
 (SMCLK) and B6 (SMDAT) with a thin strip of Kapton tape. They are the fifth
 and sixth contacts on side B of the short segment nearest the bracket; check
