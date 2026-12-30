@@ -186,18 +186,19 @@ then refuses to bind and logs:
 zimacube_bay 0-0069: no backplane controller here (-74)
 ```
 
-Newer kernels may report an I/O error instead, and `i2cget` prints
-`Read failed`. Writes still reach the controller in this state, so fan
-commands sent blindly change the fan speed, but nothing can be read back.
+The read can also fail outright: the log then shows a different error code
+and `i2cget` prints `Read failed`. Both results have been seen on one machine
+with the same kernel. Writes can still reach the controller, so fan commands
+sent blindly may change the fan speed, but nothing can be read back.
 
 The cause is an address conflict. The x16 slot carries the host SMBus, and
 the card puts an SMBus device on it with a fixed address of `0x69`, the same
-address as the bay controller. Both devices acknowledge writes, so fan
-commands still reach the controller. On a read both drive the bus at once,
-and the reply comes back as zeros. The controller answers normally once the
-card is removed, whether or not the NVIDIA driver is loaded, and replacing
-the backplane and its cables does not help. IceWhale has confirmed the defect
-to one owner. Details are in
+address as the bay controller. Two devices answering one read would explain
+the zeros; why `0x69` sometimes stops answering altogether is not known. Two
+owners found that the controller answers normally once the card is removed,
+and one of them saw it stop again with the card back in. Blocking the NVIDIA
+driver does not help, and neither does replacing the backplane and its
+cables. IceWhale has confirmed the defect to one owner. Details are in
 [issue #1](https://github.com/cyanide-burnout/zimacube-bay/issues/1).
 
 To check a unit, run as root with no fan script or container using the bus:
@@ -221,9 +222,10 @@ well:
 i2cget -y $b 0x61 0x03 s
 ```
 
-On the affected card the reply has `0x10 0xde` (NVIDIA) as its third and
+On the affected cards the reply has `0x10 0xde` (NVIDIA) as its third and
 fourth bytes and ends with `0xd3`, which is address `0x69` shifted left by one
-bit.
+bit with the lowest bit set. The card does not always answer at `0x61`, so a
+failed read there does not rule it out.
 
 Do not write to `0x69` while such a card is installed: every write also
 reaches the card's device, with unknown effect. This applies to fan scripts
